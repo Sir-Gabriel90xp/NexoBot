@@ -1,0 +1,16 @@
+services:
+  bot:
+    build: .
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3080"
+      DATA_DIR: /app/data
+    ports:
+      - "127.0.0.1:3080:3080"
+    volumes:
+      - nexobot-data:/app/data
+volumes:
+  nexobot-data:

@@ -1,0 +1,24 @@
+{
+  "name": "nexobot",
+  "version": "1.0.0",
+  "description": "Plataforma de respuestas para WhatsApp",
+  "main": "server.mjs",
+  "scripts": {
+    "test": "node --test",
+    "start": "node --env-file-if-exists=.env server.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "baileys": "7.0.0-rc14",
+    "ipaddr.js": "2.5.0",
+    "pino": "9.14.0",
+    "qrcode": "1.5.4"
+  },
+  "private": true
+}

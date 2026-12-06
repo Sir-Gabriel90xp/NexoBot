@@ -1,0 +1,317 @@
+const app = document.querySelector('#app')
+const toast = document.querySelector('#toast')
+const state = { user: null, contact: '', page: 'home', auth: 'login', config: null, wa: { status: 'offline' }, clients: [] }
+const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]))
+const brand = '<div class="brand"><span class="mark" aria-hidden="true"></span>NexoBot</div>'
+const button = (name, action, kind = 'secondary') => `<button class="button ${kind}" type="button" data-action="${action}">${name}</button>`
+const statusLabels = { offline: 'Sin conexión', connecting: 'Conectando', qr: 'Escanea el QR', connected: 'Conectado', reconnecting: 'Reconectando', expired: 'Vuelve a vincular', error: 'Error de conexión' }
+const accessLabels = { pending: 'Pendiente', active: 'Activo', suspended: 'Suspendido' }
+const badge = (label, style = '') => `<span class="badge ${style}"><span class="dot"></span>${esc(label)}</span>`
+const accessBadge = access => badge(accessLabels[access], access === 'active' ? 'good' : 'wait')
+const waBadge = status => badge(statusLabels[status], status === 'connected' ? 'good' : status === 'offline' ? '' : 'wait')
+const section = (title, subtitle) => `<header class="section-title"><h1>${title}</h1><p class="muted">${subtitle}</p></header>`
+const contactLink = (label, kind = 'secondary') => state.contact
+  ? `<a class="button ${kind}" href="https://wa.me/${esc(state.contact)}?text=${encodeURIComponent('Hola, quiero información sobre el servicio NexoBot.')}" target="_blank" rel="noopener noreferrer">${label} ↗</a>` : ''
+let toastTimer
+let dirty = false
+let view = 0
+let polling = false
+
+async function api(path, body) {
+  const response = await fetch('/api/' + path, body === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  })
+  const data = await response.json()
+  if (!response.ok) throw new Error(data.error || 'No se pudo completar la solicitud.')
+  return data
+}
+
+function notify(text, error = false) {
+  toast.textContent = text
+  toast.classList.toggle('bad', error)
+  toast.hidden = false
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { toast.hidden = true }, 5000)
+}
+
+function authView() {
+  const register = state.auth === 'register'
+  return `<div class="welcome">
+    <section class="intro">${brand}<div><h1>Tu negocio en WhatsApp, <span>siempre listo para responder.</span></h1>
+    <p>Vincula tu número, prepara tus respuestas y prueba qué leerán tus clientes antes de activar el bot.</p></div>
+    <div class="features"><span>Conexión por QR</span><span>Reglas a tu medida</span><span>Proveedor de IA configurable</span></div></section>
+    <main class="auth-area"><div class="auth-card">
+      <div class="switcher">${button('Iniciar sesión', 'login', register ? 'ghost' : 'selected')}${button('Crear cuenta', 'register', register ? 'selected' : 'ghost')}</div>
+      <div><h2>${register ? 'Crea tu espacio de trabajo' : 'Entra a tu espacio'}</h2><p class="muted">${register ? 'Te activaremos el servicio después de confirmar el pago.' : 'Configura las respuestas y administra tu conexión.'}</p></div>
+      <form id="auth-form" class="stack">
+        ${register ? '<label class="field">Nombre del negocio<input name="name" required maxlength="100" autocomplete="organization"></label>' : ''}
+        <label class="field">Correo electrónico<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+        <label class="field">Contraseña<input name="password" type="password" required ${register ? 'minlength="10"' : ''} maxlength="128" autocomplete="${register ? 'new-password' : 'current-password'}"></label>
+        <button class="button primary" type="submit">${register ? 'Crear cuenta' : 'Iniciar sesión'}</button>
+        <p class="error" role="alert" hidden></p>
+      </form>
+      ${contactLink('Consultar precio y activación')}
+    </div></main></div>`
+}
+
+const navInfo = { home: ['⌂', 'Resumen'], whatsapp: ['◉', 'WhatsApp'], settings: ['≡', 'Respuestas'], test: ['▷', 'Probar bot'], clients: ['▦', 'Clientes'] }
+
+function shell(content) {
+  const { user, page } = state
+  const pages = user.role === 'admin' ? ['clients', 'home', 'whatsapp', 'settings', 'test'] : ['home', 'whatsapp', 'settings', 'test']
+  return `<div class="shell"><aside class="sidebar">${brand}
+    ${user.access === 'active' ? `<nav class="nav" aria-label="Navegación principal">${pages.map(key =>
+      `<button type="button" data-action="go:${key}" ${page === key ? 'class="active" aria-current="page"' : ''}><span class="icon" aria-hidden="true">${navInfo[key][0]}</span>${navInfo[key][1]}</button>`).join('')}</nav>` : ''}
+    <div class="sidebar-footer">${contactLink('Contactar soporte', 'ghost')}${button('Cerrar sesión', 'logout', 'ghost')}</div>
+    </aside><main class="main"><header class="row spread topbar"><div class="muted small">Espacio de trabajo</div>
+    <div class="row"><span class="avatar" aria-hidden="true">${esc(user.name.slice(0, 1).toUpperCase())}</span><div class="identity"><strong>${esc(user.name)}</strong><div class="small muted">${user.role === 'admin' ? 'Administración' : 'Mi negocio'}</div></div></div></header>
+    ${content}</main></div>`
+}
+
+function pending() {
+  const suspended = state.user.access === 'suspended'
+  return `<section class="card pending">${accessBadge(state.user.access)}
+    <h2 class="heading">${suspended ? 'Tu servicio está suspendido' : 'Activa tu espacio'}</h2>
+    <p class="muted">Contacta con el equipo para coordinar el pago o consultar el estado de tu cuenta. Compártele el correo <strong>${esc(state.user.email)}</strong>.</p>
+    <div class="row">${contactLink('Contactar por WhatsApp', 'primary')}${button('Consultar estado', 'refresh')}</div>
+    ${state.contact ? '' : '<p class="notice">El equipo todavía debe configurar su número de contacto.</p>'}</section>`
+}
+
+function home() {
+  const { config, wa } = state
+  return `<section class="hero"><div><h1>Resumen del bot</h1><p>Conecta tu número y controla cómo responde tu negocio.</p></div>${waBadge(wa.status)}</section>
+    <div class="grid">
+      <article class="card metric"><span class="icon">◉</span><span class="muted">WhatsApp</span><strong id="home-status">${statusLabels[wa.status]}</strong></article>
+      <article class="card metric"><span class="icon">≋</span><span class="muted">Modo de respuesta</span><strong>${config.settings.mode === 'ai' ? 'Inteligencia artificial' : 'Reglas configuradas'}</strong></article>
+      <article class="card metric"><span class="icon">↗</span><span class="muted">Respuestas enviadas</span><strong id="replies">${config.replies}</strong></article>
+    </div>
+    <h2 class="heading">Configura tu bot</h2>
+    <div class="grid">
+      <article class="card stack"><h3>Conecta WhatsApp</h3><p class="muted">Vincula una cuenta con el código QR.</p>${button('Abrir conexión', 'go:whatsapp')}</article>
+      <article class="card stack"><h3>Prepara respuestas</h3><p class="muted">Agrega preguntas frecuentes o conecta tu proveedor de IA.</p>${button('Editar respuestas', 'go:settings')}</article>
+      <article class="card stack"><h3>Ensaya una conversación</h3><p class="muted">Revisa la respuesta antes de usarla con clientes.</p>${button('Abrir simulador', 'go:test')}</article>
+    </div>`
+}
+
+function whatsappView() {
+  return section('Conexión de WhatsApp', 'Vincula el número que atenderá tu bot.') + `
+    <div class="two"><section class="card stack">
+      <div class="row spread"><h2>Cuenta vinculada</h2><div id="wa-status" aria-live="polite"></div></div>
+      <div id="qr-slot"></div>
+      <div class="row" id="wa-actions"></div>
+    </section><section class="card stack"><h2>Cómo vincular tu número</h2>
+      <ol class="steps"><li>Abre WhatsApp en tu teléfono.</li><li>Ve a <strong>Dispositivos vinculados</strong> y toca <strong>Vincular un dispositivo</strong>.</li><li>Escanea el código de esta pantalla.</li></ol>
+      <p class="muted small">Puedes pausar las respuestas y mantener la conexión activa.</p></section></div>`
+}
+
+function updateWhatsApp() {
+  const nodes = [document.querySelector('#wa-status'), document.querySelector('#qr-slot'), document.querySelector('#wa-actions')]
+  if (!nodes[0]) {
+    const status = document.querySelector('#home-status')
+    if (status) status.textContent = statusLabels[state.wa.status]
+    const hero = document.querySelector('.hero .badge')
+    if (hero && hero.outerHTML !== waBadge(state.wa.status)) hero.outerHTML = waBadge(state.wa.status)
+    return
+  }
+  const { status, qr } = state.wa
+  const connect = ['offline', 'expired', 'error'].includes(status)
+  const parts = [
+    waBadge(status),
+    qr && /^data:image\/png;base64,[\w+/=]+$/.test(qr) ? `<img class="qr" alt="Código QR para vincular WhatsApp" src="${qr}">` :
+      `<div class="empty-qr muted">${status === 'connected' ? 'WhatsApp vinculado.' : 'El código QR aparecerá en este espacio.'}</div>`,
+    connect ? button('Generar código QR', 'wa:connect', 'primary') :
+      button(state.config.enabled ? 'Pausar respuestas' : 'Reanudar respuestas', state.config.enabled ? 'wa:pause' : 'wa:enable', 'primary') + button('Cerrar conexión', 'wa:stop'),
+  ]
+  nodes.forEach((node, i) => {
+    if (!node.querySelector(':disabled') && node.innerHTML !== parts[i]) node.innerHTML = parts[i]
+  })
+}
+
+function field(label, name, value, { area = false, type = 'text', hint = '', max = 1500, required = false } = {}) {
+  const attrs = `aria-label="${esc(label)}" name="${name}" maxlength="${max}"${required ? ' required' : ''}`
+  return `<label class="field">${label}${area ? `<textarea ${attrs}>${esc(value)}</textarea>` : `<input ${attrs} type="${type}" value="${esc(value)}" autocomplete="off">`}${hint ? `<small>${hint}</small>` : ''}</label>`
+}
+
+function ruleRow(rule) {
+  return `<div class="rule stack" data-rule>${field('Preguntas o palabras clave', 'question', rule.question, { required: true, max: 300 })}${field('Respuesta', 'answer', rule.answer, { area: true, required: true })}
+    <div>${button('Eliminar regla', 'remove-rule', 'ghost danger')}</div></div>`
+}
+
+function settingsView() {
+  const { settings: s, hasKey } = state.config
+  return section('Respuestas del bot', 'Define qué contesta tu bot y cómo elige cada respuesta.') + `
+    <form id="settings-form" class="stack"><div class="two"><div class="stack">
+      <section class="card stack"><h2>Modo de respuesta</h2><div class="mode">
+        <label><input type="radio" name="mode" value="scripts" ${s.mode === 'scripts' ? 'checked' : ''}> <strong>Guiones</strong><div class="muted small">Envía la respuesta que escribiste.</div></label>
+        <label><input type="radio" name="mode" value="ai" ${s.mode === 'ai' ? 'checked' : ''}> <strong>Modo IA</strong><div class="muted small">Redacta usando tus reglas e instrucciones.</div></label></div></section>
+      <section class="card stack"><div class="row spread"><h2>Reglas</h2>${button('+ Agregar regla', 'add-rule')}</div>
+        <p class="muted small">Separa con comas las formas en que un cliente puede hacer la misma pregunta.</p>
+        <div class="stack" id="rules">${s.rules.map(ruleRow).join('')}</div>
+        ${field('Respuesta de respaldo', 'fallback', s.fallback, { required: true, area: true })}</section></div>
+      <section class="card stack" id="provider-panel" ${s.mode === 'ai' ? '' : 'hidden'}>
+        <h2>Proveedor de IA</h2>
+        <label class="field">Formato de la API<select name="provider">${[
+          ['compatible', 'Compatible con OpenAI Chat Completions'], ['anthropic', 'Anthropic Messages'], ['gemini', 'Google Gemini'], ['custom', 'API JSON personalizada'],
+        ].map(([id, label]) => `<option value="${id}" ${s.provider === id ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+        ${field('URL HTTPS del endpoint', 'endpoint', s.endpoint, { max: 550, hint: 'Pega la URL completa que recibe las solicitudes del modelo.' })}
+        ${field('Modelo', 'model', s.model, { max: 160, hint: 'En Gemini, incluye el mismo modelo en la URL.' })}
+        ${field(hasKey ? 'Reemplazar clave de API' : 'Clave de API', 'key', '', { type: 'password', max: 1024, hint: hasKey ? 'Hay una clave guardada para este endpoint.' : 'La clave se guarda cifrada.' })}
+        ${hasKey ? '<label class="muted small"><input type="checkbox" name="removeKey"> Borrar clave al guardar (elige Guiones)</label>' : ''}
+        <div id="custom-fields" class="stack" ${s.provider === 'custom' ? '' : 'hidden'}>
+          ${field('Plantilla JSON de la solicitud', 'customBody', s.customBody, { max: 6000, area: true, hint: 'Usa {{model}}, {{system}} y {{message}} dentro de valores de texto.' })}
+          ${field('Cabecera de autenticación', 'authHeader', s.authHeader ?? 'Authorization', { max: 64 })}
+          ${field('Prefijo de la clave', 'authPrefix', s.authPrefix ?? 'Bearer', { max: 50, hint: 'Déjalo vacío si la API pide solo la clave.' })}
+        </div>
+        ${field('Ruta de la respuesta JSON', 'responsePath', s.responsePath, { max: 150, hint: 'Aplica a OpenAI y a las APIs JSON personalizadas.' })}
+        ${field('Instrucciones y datos del negocio', 'instructions', s.instructions, { area: true, max: 6000, hint: 'Agrega el tono, los servicios, los precios y cuándo derivar a una persona.' })}
+      </section></div>
+      <div class="row"><button class="button primary">Guardar respuestas</button>${button('Abrir simulador', 'go:test')}</div>
+      <p class="error" role="alert" hidden></p>
+    </form>`
+}
+
+function testView() {
+  return section('Simulador', 'Envía una pregunta de prueba con la configuración guardada. El mensaje se queda en el simulador.') +
+    `<section class="card stack"><form id="test-form" class="stack">${field('Mensaje del cliente', 'message', '', { area: true, max: 4000, required: true })}
+    <div><button class="button primary">Probar respuesta</button></div><p class="error" role="alert" hidden></p></form>
+    <div class="stack" id="test-result" aria-live="polite"></div></section>`
+}
+
+function clientsView() {
+  return section('Clientes', 'Activa el acceso después de confirmar el pago por tu cuenta.') + `
+    <section class="card stack"><div class="row spread"><h2>Cuentas registradas</h2>${button('Actualizar', 'go:clients')}</div>
+    ${state.clients.length ? `<div class="table-wrap"><table><thead><tr><th>Negocio</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
+    ${state.clients.map(client => `<tr><td class="identity"><strong>${esc(client.name)}</strong><br><span class="small muted">${esc(client.email)}</span></td>
+    <td>${accessBadge(client.access)}</td><td>${client.access === 'active' ? button('Suspender', 'client:' + client.id + ':suspended', 'secondary danger') :
+      button('Activar servicio', 'client:' + client.id + ':active', 'primary')}</td></tr>`).join('')}</tbody></table></div>` :
+      '<p class="muted">Las cuentas aparecerán aquí cuando tus clientes se registren.</p>'}</section>`
+}
+
+function render() {
+  if (!state.user) { app.innerHTML = authView(); return }
+  const pages = { home, whatsapp: whatsappView, settings: settingsView, test: testView, clients: clientsView }
+  app.innerHTML = shell(state.user.access === 'active' ? pages[state.page]() : pending())
+  updateWhatsApp()
+}
+
+async function loadSession() {
+  const { user, contact } = await api('session')
+  Object.assign(state, { user, contact, config: null, wa: { status: 'offline' }, clients: [] })
+  if (user?.access === 'active') await navigate(user.role === 'admin' ? 'clients' : 'home')
+  else render()
+}
+
+async function navigate(page) {
+  if (dirty && page !== 'settings' && !window.confirm('¿Salir sin guardar los cambios?')) return
+  if (dirty && page === 'settings') return
+  const revision = ++view
+  const result = page === 'clients' ? { clients: await api('accounts') } : {
+    config: await api('config'), wa: await api('whatsapp'),
+  }
+  if (revision !== view) return
+  Object.assign(state, result, { page })
+  dirty = false
+  render()
+}
+
+app.addEventListener('input', event => { if (event.target.form?.id === 'settings-form') dirty = true })
+app.addEventListener('change', event => {
+  if (event.target.name === 'provider') document.querySelector('#custom-fields').hidden = event.target.value !== 'custom'
+  if (event.target.name === 'mode') document.querySelector('#provider-panel').hidden = event.target.value !== 'ai'
+})
+
+app.addEventListener('click', async event => {
+  const target = event.target.closest('button[data-action]')
+  if (!target) return
+  const [action, value, arg] = target.dataset.action.split(':')
+  target.disabled = true
+  try {
+    if (action === 'login' || action === 'register') { state.auth = action; render() }
+    if (action === 'go') await navigate(value)
+    if (action === 'refresh') await loadSession()
+    if (action === 'logout') {
+      if (dirty && !window.confirm('¿Cerrar sesión sin guardar los cambios?')) return
+      ++view
+      await api('logout', {})
+      state.auth = 'login'
+      dirty = false
+      await loadSession()
+    }
+    if (action === 'client') {
+      await api('accounts', { id: Number(value), access: arg })
+      await navigate('clients')
+      notify(arg === 'active' ? 'Servicio activado.' : 'Cuenta suspendida.')
+    }
+    if (action === 'wa') {
+      state.wa = await api('whatsapp', { action: value })
+      state.config = await api('config')
+      if (value === 'pause' || value === 'enable') notify(value === 'pause' ? 'Respuestas pausadas.' : 'Respuestas activadas.')
+    }
+    if (action === 'add-rule') {
+      const rules = document.querySelector('#rules')
+      if (rules.children.length >= 40) throw new Error('El límite es de 40 reglas.')
+      rules.insertAdjacentHTML('beforeend', ruleRow({}))
+      dirty = true
+      rules.lastElementChild.querySelector('input').focus()
+    }
+    if (action === 'remove-rule') { target.closest('[data-rule]').remove(); dirty = true }
+  } catch (error) { notify(error.message, true) }
+  finally { target.disabled = false; if (action === 'wa') updateWhatsApp() }
+})
+
+app.addEventListener('submit', async event => {
+  event.preventDefault()
+  const form = event.target
+  const submit = form.querySelector('button[type=submit], button:not([type])')
+  const errorBox = form.querySelector('.error')
+  const fields = Object.fromEntries(new FormData(form))
+  submit.disabled = true
+  errorBox.hidden = true
+  try {
+    if (form.id === 'auth-form') {
+      await api(state.auth, fields)
+      await loadSession()
+    }
+    if (form.id === 'settings-form') {
+      const { key, removeKey, ...settings } = fields
+      delete settings.question
+      delete settings.answer
+      settings.rules = [...form.querySelectorAll('[data-rule]')].map(row => ({
+        question: row.querySelector('[name="question"]').value, answer: row.querySelector('[name="answer"]').value,
+      }))
+      await api('config', { settings, key, removeKey: !!removeKey })
+      dirty = false
+      await navigate('settings')
+      notify('Respuestas guardadas.')
+    }
+    if (form.id === 'test-form') {
+      const out = document.querySelector('#test-result')
+      out.textContent = 'Preparando respuesta…'
+      try {
+        const result = await api('test', { message: fields.message })
+        out.innerHTML = `<p class="badge good">${esc(result.source)}</p><div class="bubble">${esc(result.text)}</div>`
+      } catch (error) { out.textContent = ''; throw error }
+    }
+  } catch (error) { errorBox.textContent = error.message; errorBox.hidden = false }
+  finally { submit.disabled = false }
+})
+
+setInterval(async () => {
+  if (!state.user || state.user.access !== 'active' || !['whatsapp', 'home'].includes(state.page) || document.hidden || polling) return
+  const revision = view
+  polling = true
+  try {
+    const status = await api('whatsapp')
+    if (view !== revision) return
+    state.wa = status
+    updateWhatsApp()
+    if (state.page === 'home') {
+      const config = await api('config')
+      const count = document.querySelector('#replies')
+      if (view === revision && count) count.textContent = config.replies
+    }
+  } catch { /* A transient network problem may recover on the next poll. */ }
+  finally { polling = false }
+}, 2200)
+
+loadSession().catch(error => { app.innerHTML = `<p class="loading error">${esc(error.message)}. Recarga la página para intentar de nuevo.</p>` })
