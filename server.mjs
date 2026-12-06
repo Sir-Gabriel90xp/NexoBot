@@ -1,3 +1,4 @@
+import { managedAuth } from './auth.mjs'
 import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { randomBytes, createHash, createCipheriv, createDecipheriv, scrypt as derive, timingSafeEqual } from 'node:crypto'
@@ -16,6 +17,7 @@ for (const level of ['info', 'warn']) {
   }
 }
 
+const managed = managedAuth(process.env)
 const directory = resolve(process.env.DATA_DIR || 'data')
 const contact = (process.env.CONTACT_WHATSAPP || '').replace(/\D/g, '')
 const secure = process.env.COOKIE_SECURE === 'true'
@@ -69,13 +71,18 @@ function clean(value, limit) {
   return value.trim()
 }
 
-async function createAccount(input, role = 'customer') {
+function registration(input) {
   const name = clean(input.name, 100)
   const email = clean(input.email, 254).toLowerCase()
   const password = input.password
   if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || typeof password !== 'string' || password.length < 10 || password.length > 128) {
     throw fail(400, 'Indica un nombre, un correo válido y una contraseña de 10 a 128 caracteres.')
   }
+  return { email, name, password }
+}
+
+async function createAccount(input, role = 'customer') {
+  const { email, name, password } = registration(input)
   const hash = await passwordHash(password)
   try {
     return account(run('INSERT INTO accounts (email,name,password,role,access,settings) VALUES (?,?,?,?,?,?)',
@@ -86,8 +93,45 @@ async function createAccount(input, role = 'customer') {
   }
 }
 
-if (!query("SELECT id FROM accounts WHERE role = 'admin'") && process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
+if (!managed && !query("SELECT id FROM accounts WHERE role = 'admin'") && process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
   await createAccount({ name: 'Administración', email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD }, 'admin')
+}
+
+db.exec(`CREATE TABLE IF NOT EXISTS managed_identities (
+  provider TEXT NOT NULL, subject TEXT NOT NULL, account_id INTEGER NOT NULL UNIQUE REFERENCES accounts(id),
+  PRIMARY KEY (provider, subject)
+)`)
+
+function matchManagedIdentity(user) {
+  if (!user?.id || !user.email || !user.email_confirmed_at) throw fail(403, 'Confirma tu correo antes de iniciar sesión.')
+  const email = user.email.toLowerCase()
+  const linked = query('SELECT account_id FROM managed_identities WHERE provider=? AND subject=?', managed.namespace, user.id)
+  if (linked) {
+    const existing = account(linked.account_id)
+    if (existing.role === 'admin' && (email !== managed.admin || existing.email !== email)) {
+      throw fail(403, 'El correo de administración no coincide con la configuración.')
+    }
+    return existing
+  }
+  const existing = query('SELECT * FROM accounts WHERE email=?', email)
+  if (existing && query('SELECT account_id FROM managed_identities WHERE account_id=?', existing.id)) {
+    throw fail(409, 'Esta cuenta ya está vinculada a otra identidad. Contacta al administrador.')
+  }
+  if (existing?.role === 'admin' && email !== managed.admin) throw fail(403, 'Este correo ya no es el de administración configurado.')
+  const role = email === managed.admin ? 'admin' : 'customer'
+  const name = typeof user.user_metadata?.name === 'string' ? user.user_metadata.name.trim().slice(0, 100) : ''
+  db.exec('BEGIN')
+  try {
+    const id = existing?.id ?? run('INSERT INTO accounts (email,name,password,role,access,settings) VALUES (?,?,?,?,?,?)',
+      email, name || email, '', role, role === 'admin' ? 'active' : 'pending', JSON.stringify(defaults)).lastInsertRowid
+    if (existing && role === 'admin') run("UPDATE accounts SET role='admin', access='active' WHERE id=?", id)
+    run('INSERT INTO managed_identities VALUES (?,?,?)', managed.namespace, user.id, id)
+    db.exec('COMMIT')
+    return account(id)
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
 }
 
 const socket = whatsapp(db, encrypt, decrypt, async (id, message) => {
@@ -197,23 +241,40 @@ const server = createServer(async (req, res) => {
     }
     if (method === 'POST' && (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) throw fail(403, 'Origen inválido.')
     const token = req.headers.cookie?.match(/(?:^|;\s*)nx_session=([a-f0-9]{64})(?:;|$)/)?.[1]
-    const session = token && digest(token)
+    const sessionKey = value => digest(managed ? managed.namespace + ':' + managed.admin + ':' + value : value)
+    const session = token && sessionKey(token)
     const user = session && query('SELECT a.* FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE token=? AND expires>?', session, Date.now())
-    if (route === 'GET /api/session') return send(200, { user: user ? summary(user) : null, contact })
+    if (route === 'GET /api/session') return send(200, { user: user ? summary(user) : null, contact, managed: !!managed })
     if (route === 'POST /api/register' || route === 'POST /api/login') {
       limit('auth:' + req.socket.remoteAddress, 25, 600000)
       const input = await json(req)
       let record
-      if (path.endsWith('/register')) record = await createAccount(input)
+      let age = 7 * 86400
+      if (managed) {
+        if (path.endsWith('/register')) {
+          const { error } = await managed.register(registration(input))
+          if (error) throw fail(error.status === 429 ? 429 : 400, error.status === 429
+            ? 'Espera unos minutos antes de pedir otro correo.' : 'Supabase no pudo completar el registro. Revisa el correo y la configuración de envío.')
+          return send(200, { confirmationRequired: true })
+        }
+        const { data, error } = await managed.login(clean(input.email, 254).toLowerCase(), cleanPassword(input.password))
+        if (error) {
+          if (error.code === 'email_not_confirmed') throw fail(403, 'Confirma tu correo antes de iniciar sesión.')
+          if (error.status === 429) throw fail(429, 'Demasiados intentos. Vuelve a intentar más tarde.')
+          if (!error.status || error.status >= 500) throw fail(503, 'El servicio de acceso está temporalmente indisponible.')
+          throw fail(401, 'Correo o contraseña incorrectos.')
+        }
+        record = matchManagedIdentity(data.user)
+        age = Math.min(3600, data.session?.expires_in || 3600)
+      } else if (path.endsWith('/register')) record = await createAccount(input)
       else {
         record = query('SELECT * FROM accounts WHERE email=?', clean(input.email, 254).toLowerCase())
         const supplied = await passwordHash(cleanPassword(input.password), record?.password.split(':')[0] || '0000000000')
-        if (!record || !timingSafeEqual(Buffer.from(record.password), Buffer.from(supplied))) throw fail(401, 'Correo o contraseña incorrectos.')
+        if (!record?.password || !timingSafeEqual(Buffer.from(record.password), Buffer.from(supplied))) throw fail(401, 'Correo o contraseña incorrectos.')
       }
       if (session) run('DELETE FROM sessions WHERE token=?', session)
       const next = randomBytes(32).toString('hex')
-      const age = 7 * 86400
-      run('INSERT INTO sessions VALUES (?,?,?)', digest(next), record.id, Date.now() + age * 1000)
+      run('INSERT INTO sessions VALUES (?,?,?)', sessionKey(next), record.id, Date.now() + age * 1000)
       res.setHeader('Set-Cookie', cookie(next, age))
       return send(200, { user: summary(record) })
     }

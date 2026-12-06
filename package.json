@@ -15,6 +15,7 @@
     "node": ">=24"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.120.0",
     "baileys": "7.0.0-rc14",
     "ipaddr.js": "2.5.0",
     "pino": "9.14.0",

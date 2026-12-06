@@ -13,7 +13,7 @@ npm test
 npm start
 ```
 
-Antes del primer inicio, completa el archivo .env. En ADMIN_EMAIL y ADMIN_PASSWORD, escribe tu correo y una contraseña de al menos 10 caracteres. Esos campos crean la primera cuenta administrativa al arrancar. En CONTACT_WHATSAPP, coloca tu número con el código de país y solo dígitos, por ejemplo, 18095550123. Para abrir el panel, ve a http://127.0.0.1:3080.
+Antes del primer inicio, completa el archivo .env. En ADMIN_EMAIL y ADMIN_PASSWORD, escribe tu correo y una contraseña de al menos 10 caracteres. En modo local, esos campos crean la primera cuenta administrativa al arrancar. Si usas el modo Supabase de la plantilla, solo necesitas ADMIN_EMAIL como identificador y debes registrar ese correo en la pantalla Crear cuenta. En CONTACT_WHATSAPP, coloca tu número con el código de país y solo dígitos, por ejemplo, 18095550123. Para abrir el panel, ve a http://127.0.0.1:3080.
 
 ## Flujo de compra y activación
 
@@ -63,3 +63,13 @@ Respalda el volumen completo con el servicio detenido para obtener una copia con
 La vinculación por QR usa Baileys. Su comprobación de extremo a extremo necesita una cuenta real y conectividad con WhatsApp. Para validar IA en directo, registra una clave válida de tu proveedor y ejecuta una prueba desde el simulador. Antes de ofrecer acceso comercial, valida que el mecanismo de vinculación cumpla las condiciones de WhatsApp aplicables a tu servicio.
 
 El cobro se coordina contigo. La activación es manual y esta entrega no incluye cobro automático ni vencimiento de suscripciones. 
+
+## Acceso con Supabase Auth
+
+La plantilla .env.example tiene el modo Supabase y la clave publicable del proyecto NexoBot. Un .env existente conserva sus propios valores al actualizar el código. Para activar Supabase con un .env anterior, copia AUTH_MODE, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY y APP_URL desde la plantilla. Conserva tu ADMIN_EMAIL y CONTACT_WHATSAPP. En este modo, la contraseña se elige en **Crear cuenta** y se administra en Supabase.
+
+En **Crear cuenta**, registra el correo configurado como ADMIN_EMAIL, abre el enlace de confirmación y después inicia sesión. Solo el correo verificado configurado como administrador recibe ese permiso. Cada cliente debe confirmar su correo e iniciar sesión una primera vez para aparecer en **Clientes**, donde puedes activar o suspender el acceso. En **Authentication → Users**, Supabase muestra las altas y el estado de confirmación.
+
+Configura APP_URL y los destinos permitidos en [URL Configuration](https://supabase.com/dashboard/project/fnbowyceocnaknwzoczi/auth/url-configuration). Agrega http://127.0.0.1:3080 como destino de desarrollo y usa la URL HTTPS real en producción. El servicio de correo integrado de Supabase es para pruebas. Para confirmar correos de clientes externos, configura [SMTP propio](https://supabase.com/docs/guides/auth/auth-smtp).
+
+Las cuentas, guiones y sesiones de WhatsApp existentes permanecen en el volumen SQLite. El primer acceso por Supabase asocia un correo confirmado con un registro local del mismo correo. La contraseña local anterior queda disponible en modo local. Después de cambiar de modo debes iniciar sesión nuevamente. Para probar en local sin correo, configura AUTH_MODE=local y ADMIN_PASSWORD.

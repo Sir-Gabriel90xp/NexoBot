@@ -1,6 +1,6 @@
 const app = document.querySelector('#app')
 const toast = document.querySelector('#toast')
-const state = { user: null, contact: '', page: 'home', auth: 'login', config: null, wa: { status: 'offline' }, clients: [] }
+const state = { managed: false, feedback: '', user: null, contact: '', page: 'home', auth: 'login', config: null, wa: { status: 'offline' }, clients: [] }
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]))
 const brand = '<div class="brand"><span class="mark" aria-hidden="true"></span>NexoBot</div>'
 const button = (name, action, kind = 'secondary') => `<button class="button ${kind}" type="button" data-action="${action}">${name}</button>`
@@ -37,12 +37,19 @@ function notify(text, error = false) {
 function authView() {
   const register = state.auth === 'register'
   return `<div class="welcome">
-    <section class="intro">${brand}<div><h1>Tu negocio en WhatsApp, <span>siempre listo para responder.</span></h1>
-    <p>Vincula tu número, prepara tus respuestas y prueba qué leerán tus clientes antes de activar el bot.</p></div>
-    <div class="features"><span>Conexión por QR</span><span>Reglas a tu medida</span><span>Proveedor de IA configurable</span></div></section>
+    <section class="intro">${brand}
+      <div class="intro-copy"><h1>Tu negocio.<br><span>Siempre en línea.</span></h1>
+      <p>Automatiza la atención por WhatsApp con tus propios guiones o conecta un modelo de IA.</p></div>
+      <div class="orb-stage" aria-hidden="true">
+        <div class="orbit orbit-a"></div><div class="orbit orbit-b"></div>
+        <div class="orb"><div class="orb-sigil"></div></div>
+        <div class="orb-chip chip-chat">◈</div><div class="orb-chip chip-ai">✧</div>
+      </div>
+    </section>
     <main class="auth-area"><div class="auth-card">
       <div class="switcher">${button('Iniciar sesión', 'login', register ? 'ghost' : 'selected')}${button('Crear cuenta', 'register', register ? 'selected' : 'ghost')}</div>
-      <div><h2>${register ? 'Crea tu espacio de trabajo' : 'Entra a tu espacio'}</h2><p class="muted">${register ? 'Te activaremos el servicio después de confirmar el pago.' : 'Configura las respuestas y administra tu conexión.'}</p></div>
+      <div><h2>${register ? 'Crea tu espacio de trabajo' : 'Entra a tu espacio'}</h2><p class="muted">${register ? (state.managed ? 'Confirma tu correo y coordina la activación del servicio.' : 'Te activaremos el servicio después de confirmar el pago.') : 'Configura las respuestas y administra tu conexión.'}</p></div>
+      ${state.feedback ? `<p class="notice" role="status">${esc(state.feedback)}</p>` : ''}
       <form id="auth-form" class="stack">
         ${register ? '<label class="field">Nombre del negocio<input name="name" required maxlength="100" autocomplete="organization"></label>' : ''}
         <label class="field">Correo electrónico<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
@@ -179,12 +186,14 @@ function testView() {
 
 function clientsView() {
   return section('Clientes', 'Activa el acceso después de confirmar el pago por tu cuenta.') + `
+    <div class="grid client-metrics">${[['pending','Pendientes'],['active','Activos'],['suspended','Suspendidos']].map(([key,label]) =>
+      `<article class="card metric"><span class="muted">${label}</span><strong>${state.clients.filter(client => client.access === key).length}</strong></article>`).join('')}</div>
     <section class="card stack"><div class="row spread"><h2>Cuentas registradas</h2>${button('Actualizar', 'go:clients')}</div>
     ${state.clients.length ? `<div class="table-wrap"><table><thead><tr><th>Negocio</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
     ${state.clients.map(client => `<tr><td class="identity"><strong>${esc(client.name)}</strong><br><span class="small muted">${esc(client.email)}</span></td>
     <td>${accessBadge(client.access)}</td><td>${client.access === 'active' ? button('Suspender', 'client:' + client.id + ':suspended', 'secondary danger') :
       button('Activar servicio', 'client:' + client.id + ':active', 'primary')}</td></tr>`).join('')}</tbody></table></div>` :
-      '<p class="muted">Las cuentas aparecerán aquí cuando tus clientes se registren.</p>'}</section>`
+      `<p class="muted">${state.managed ? 'Las cuentas aparecen aquí cuando el cliente confirma su correo e inicia sesión por primera vez.' : 'Las cuentas aparecerán aquí cuando tus clientes se registren.'}</p>`}</section>`
 }
 
 function render() {
@@ -195,8 +204,8 @@ function render() {
 }
 
 async function loadSession() {
-  const { user, contact } = await api('session')
-  Object.assign(state, { user, contact, config: null, wa: { status: 'offline' }, clients: [] })
+  const { user, contact, managed } = await api('session')
+  Object.assign(state, { user, contact, managed, config: null, wa: { status: 'offline' }, clients: [] })
   if (user?.access === 'active') await navigate(user.role === 'admin' ? 'clients' : 'home')
   else render()
 }
@@ -226,7 +235,7 @@ app.addEventListener('click', async event => {
   const [action, value, arg] = target.dataset.action.split(':')
   target.disabled = true
   try {
-    if (action === 'login' || action === 'register') { state.auth = action; render() }
+    if (action === 'login' || action === 'register') { state.auth = action; state.feedback = ''; render() }
     if (action === 'go') await navigate(value)
     if (action === 'refresh') await loadSession()
     if (action === 'logout') {
@@ -269,8 +278,15 @@ app.addEventListener('submit', async event => {
   errorBox.hidden = true
   try {
     if (form.id === 'auth-form') {
-      await api(state.auth, fields)
-      await loadSession()
+      const result = await api(state.auth, fields)
+      if (result.confirmationRequired) {
+        state.feedback = 'Revisa tu bandeja de entrada y confirma el correo. Después vuelve para iniciar sesión.'
+        state.auth = 'login'
+        render()
+      } else {
+        state.feedback = ''
+        await loadSession()
+      }
     }
     if (form.id === 'settings-form') {
       const { key, removeKey, ...settings } = fields
