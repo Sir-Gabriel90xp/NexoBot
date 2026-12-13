@@ -72,11 +72,6 @@ body:has(.nx-site){background:#f8faf9;color:#102a24;color-scheme:light}
 .nx-site .nx-chat{background-color:#faf8f3;background-image:var(--nx-whatsapp-wallpaper);background-size:260px auto;background-repeat:repeat}
 .nx-site .nx-feature,.nx-site .nx-brand-card,.nx-site .nx-table,.nx-site .nx-faq details{background-color:#fff}
 
-/* Mascot silhouette: follow the original speech bubble, including antenna, tail and thumb. */
-.nx-agent-art .nexo-agent-mascot{width:clamp(220px,28vw,320px);aspect-ratio:1.12;overflow:visible;border-radius:0;background:none;box-shadow:none;filter:drop-shadow(0 12px 14px #12633f35)}
-.nx-agent-art .nexo-agent-mascot img{border-radius:0;object-fit:cover;clip-path:polygon(8% 93%,4% 96%,10% 80%,8% 74%,5% 64%,4% 54%,5% 44%,8% 34%,13% 25%,19% 18%,27% 13%,36% 10%,46% 9%,53% 10%,54% 6%,57% 4%,60% 4%,64% 6%,66% 10%,66% 14%,72% 17%,79% 23%,84% 30%,88% 39%,90% 45%,88% 49%,92% 47%,94% 43%,96% 44%,96% 47%,92% 53%,89% 56%,96% 51%,100% 52%,100% 55%,94% 58%,90% 57%,89% 61%,91% 64%,93% 69%,92% 77%,89% 82%,84% 86%,78% 88%,73% 92%,64% 96%,54% 99%,43% 99%,33% 97%,24% 93%,20% 90%,14% 92%)}
-.nx-agent-art .nx-agent-tag{bottom:22px;letter-spacing:.22em}
-@media(max-width:680px){.nx-agent-art .nexo-agent-mascot{width:min(240px,74vw)}}
 
 /* Updated user wallpaper: natural warm ivory and visible line art. */
 .nx-site{background-color:#f7f3eb;background-size:520px auto;background-position:0 0}
@@ -85,3 +80,14 @@ body:has(.nx-site){background:#f8faf9;color:#102a24;color-scheme:light}
 .nx-site .nx-chat{background-size:320px auto;background-position:center top}
 .nx-site .nx-impact{background:#0d222c}
 @media(max-width:680px){.nx-site{background-size:390px auto}.nx-site .nx-chat{background-size:280px auto}}
+
+/* Original vector mascot: transparent canvas, smooth curved outline at every size. */
+.nexo-brand-image{object-fit:contain;background:none;border-radius:0;width:52px;height:52px}
+.nx-phone-avatar:has(.nexo-avatar-image){background:transparent;overflow:visible}
+.nexo-avatar-image,.nexo-flow-image{object-fit:contain}
+.nx-orb:has(.nexo-flow-image){background:none;box-shadow:none;overflow:visible}
+.nx-agent-art .nexo-agent-mascot{width:clamp(190px,26vw,300px);aspect-ratio:1;overflow:visible;border-radius:0;background:none;box-shadow:none;filter:drop-shadow(0 10px 12px #12633f25)}
+.nx-agent-art .nexo-agent-mascot img{width:100%;height:100%;object-fit:contain;clip-path:none;border-radius:0}
+.nx-agent-art{min-height:410px}.nx-agent-art .nx-agent-tag{bottom:14px;font-size:12px;letter-spacing:.18em}
+.nx-agent-art .nx-agent-ring{width:80%;max-width:350px;box-shadow:0 0 0 14px #c7ebd780;border:1px solid #89d5a7}
+@media(max-width:680px){.nx-agent-art{min-height:340px}.nx-agent-art .nexo-agent-mascot{width:220px}.nexo-brand-image{width:42px;height:42px}}
