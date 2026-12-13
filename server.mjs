@@ -39,6 +39,10 @@ db.exec(`
     settings TEXT NOT NULL, secret TEXT, enabled INTEGER NOT NULL DEFAULT 1, connect INTEGER NOT NULL DEFAULT 0,
     replies INTEGER NOT NULL DEFAULT 0
   );
+  CREATE TABLE IF NOT EXISTS reply_activity (
+    id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id), created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS reply_activity_account_time ON reply_activity(account_id, created_at);
   CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES accounts(id), expires INTEGER NOT NULL
   );
@@ -140,7 +144,14 @@ const socket = whatsapp(db, encrypt, decrypt, async (id, message) => {
   const result = await reply(JSON.parse(user.settings), message, decrypt(user.secret))
   const current = account(id)
   return current.access === 'active' && current.enabled ? result.text : ''
-}, id => run('UPDATE accounts SET replies = replies + 1 WHERE id = ?', id))
+}, id => {
+  db.exec('BEGIN');
+  try {
+    run('UPDATE accounts SET replies = replies + 1 WHERE id = ?', id);
+    run('INSERT INTO reply_activity(account_id, created_at) VALUES (?, ?)', id, Date.now());
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+})
 
 for (const { id } of db.prepare("SELECT id FROM accounts WHERE access = 'active' AND connect = 1").all()) void socket.open(id)
 
@@ -287,7 +298,7 @@ const server = createServer(async (req, res) => {
     }
     if (route === 'GET /api/accounts' || route === 'POST /api/accounts') {
       if (user.role !== 'admin') throw fail(403, 'Se requiere acceso administrativo.')
-      if (method === 'GET') return send(200, db.prepare("SELECT id,name,email,access FROM accounts WHERE role='customer' ORDER BY id DESC").all())
+      if (method === 'GET') return send(200, db.prepare("SELECT id,name,email,access,replies,enabled,connect FROM accounts WHERE role='customer' ORDER BY id DESC").all())
       const input = await json(req)
       if (!Number.isSafeInteger(input.id) || !['active', 'suspended'].includes(input.access)) throw fail(400, 'Acción inválida.')
       const change = run("UPDATE accounts SET access=?, connect=CASE WHEN ?='suspended' THEN 0 ELSE connect END WHERE id=? AND role='customer'", input.access, input.access, input.id)
@@ -297,6 +308,12 @@ const server = createServer(async (req, res) => {
     }
     if (user.access !== 'active') throw fail(403, 'Esta cuenta está pendiente de activación o suspendida.')
     const id = user.id
+    if (route === 'GET /api/analytics') {
+      const start = new Date(); start.setUTCHours(0,0,0,0); start.setUTCDate(start.getUTCDate()-6)
+      const rows = db.prepare("SELECT strftime('%Y-%m-%d',created_at/1000,'unixepoch') AS day, count(*) AS total FROM reply_activity WHERE account_id=? AND created_at>=? GROUP BY day").all(id,start.getTime())
+      const days = Array.from({length:7},(_,i)=>{const day=new Date(start.getTime()+i*86400000).toISOString().slice(0,10);return {day,total:rows.find(r=>r.day===day)?.total||0}})
+      return send(200,{days,total:user.replies,trackedSinceUpgrade:true})
+    }
     if (route === 'GET /api/config') return send(200, { settings: JSON.parse(user.settings), hasKey: !!user.secret, enabled: !!user.enabled, replies: user.replies })
     if (route === 'POST /api/config') {
       const input = await json(req)
