@@ -69,11 +69,11 @@ function authView() {
     </div></main></div>`
 }
 
-const navInfo = { home: ['⌂', 'Resumen'], whatsapp: ['◉', 'WhatsApp'], settings: ['≡', 'Respuestas'], test: ['▷', 'Probar bot'], clients: ['▦', 'Clientes'] }
+const navInfo = { home: ['⌂', 'Resumen'], whatsapp: ['◉', 'WhatsApp'], settings: ['≡', 'Respuestas'], test: ['▷', 'Probar bot'], analytics: ['↗', 'Estadísticas'], clients: ['▦', 'Clientes'] }
 
 function shell(content) {
   const { user, page } = state
-  const pages = user.role === 'admin' ? ['clients', 'home', 'whatsapp', 'settings', 'test'] : ['home', 'whatsapp', 'settings', 'test']
+  const pages = user.role === 'admin' ? ['clients', 'home', 'whatsapp', 'settings', 'test', 'analytics'] : ['home', 'whatsapp', 'settings', 'test', 'analytics']
   return `<div class="shell"><aside class="sidebar">${brand}
     ${user.access === 'active' ? `<nav class="nav" aria-label="Navegación principal">${pages.map(key =>
       `<button type="button" data-action="go:${key}" ${page === key ? 'class="active" aria-current="page"' : ''}><span class="icon" aria-hidden="true">${navInfo[key][0]}</span>${navInfo[key][1]}</button>`).join('')}</nav>` : ''}
@@ -192,21 +192,25 @@ function testView() {
     <div class="stack" id="test-result" aria-live="polite"></div></section>`
 }
 
+function analyticsView() {
+ const a=state.analytics; const max=Math.max(1,...a.days.map(d=>d.total));
+ return section('Estadísticas','Actividad de respuestas de tu negocio durante los últimos siete días (UTC).') + `<div class="grid"><article class="card metric"><span class="muted">Respuestas acumuladas</span><strong>${a.total}</strong></article><article class="card metric"><span class="muted">Últimos siete días</span><strong>${a.days.reduce((s,d)=>s+d.total,0)}</strong></article><article class="card metric"><span class="muted">Días con actividad</span><strong>${a.days.filter(d=>d.total>0).length}</strong></article></div><section class="card stack heading"><h2>Respuestas por día</h2><div class="table-wrap"><table><thead><tr><th>Fecha UTC</th><th>Actividad</th><th>Respuestas</th></tr></thead><tbody>${a.days.map(d=>`<tr><td>${esc(d.day)}</td><td><meter min="0" max="${max}" value="${d.total}">${d.total}</meter></td><td>${d.total}</td></tr>`).join('')}</tbody></table></div><p class="muted small">El seguimiento diario comienza con esta versión. No incluye mensajes del simulador ni inventa datos históricos.</p></section>`
+}
 function clientsView() {
   return section('Clientes', 'Activa el acceso después de confirmar el pago por tu cuenta.') + `
     <div class="grid client-metrics">${[['pending','Pendientes'],['active','Activos'],['suspended','Suspendidos']].map(([key,label]) =>
       `<article class="card metric"><span class="muted">${label}</span><strong>${state.clients.filter(client => client.access === key).length}</strong></article>`).join('')}</div>
     <section class="card stack"><div class="row spread"><h2>Cuentas registradas</h2>${button('Actualizar', 'go:clients')}</div>
-    ${state.clients.length ? `<div class="table-wrap"><table><thead><tr><th>Negocio</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
+    ${state.clients.length ? `<div class="table-wrap"><table><thead><tr><th>Negocio</th><th>Estado</th><th>Respuestas</th><th>Motor habilitado</th><th>Acción</th></tr></thead><tbody>
     ${state.clients.map(client => `<tr><td class="identity"><strong>${esc(client.name)}</strong><br><span class="small muted">${esc(client.email)}</span></td>
-    <td>${accessBadge(client.access)}</td><td>${client.access === 'active' ? button('Suspender', 'client:' + client.id + ':suspended', 'secondary danger') :
+    <td>${accessBadge(client.access)}</td><td>${Number(client.replies||0)}</td><td>${client.enabled?'Sí':'No'}</td><td>${client.access === 'active' ? button('Suspender', 'client:' + client.id + ':suspended', 'secondary danger') :
       button('Activar servicio', 'client:' + client.id + ':active', 'primary')}</td></tr>`).join('')}</tbody></table></div>` :
       `<p class="muted">${state.managed ? 'Las cuentas aparecen aquí cuando el cliente confirma su correo e inicia sesión por primera vez.' : 'Las cuentas aparecerán aquí cuando tus clientes se registren.'}</p>`}</section>`
 }
 
 function render() {
   if (!state.user) { app.innerHTML = state.showAuth ? authView() : landingView(); return }
-  const pages = { home, whatsapp: whatsappView, settings: settingsView, test: testView, clients: clientsView }
+  const pages = { home, whatsapp: whatsappView, settings: settingsView, test: testView, analytics: analyticsView, clients: clientsView }
   app.innerHTML = shell(state.user.access === 'active' ? pages[state.page]() : pending())
   updateWhatsApp()
 }
@@ -222,7 +226,7 @@ async function navigate(page) {
   if (dirty && page !== 'settings' && !window.confirm('¿Salir sin guardar los cambios?')) return
   if (dirty && page === 'settings') return
   const revision = ++view
-  const result = page === 'clients' ? { clients: await api('accounts') } : {
+  const result = page === 'clients' ? { clients: await api('accounts') } : page === 'analytics' ? { analytics: await api('analytics') } : {
     config: await api('config'), wa: await api('whatsapp'),
   }
   if (revision !== view) return
