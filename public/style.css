@@ -94,3 +94,11 @@ body:has(.nx-site){background:#f8faf9;color:#102a24;color-scheme:light}
 
 /* Original full-resolution wallpaper: never enlarge beyond source dimensions. */
 .nx-site{background-size:460px auto;background-repeat:repeat;background-position:0 0}.nx-site .nx-chat{background-size:340px auto}.nx-site .nx-workflow,.nx-site .nx-agent{background-image:none;background-color:transparent}@media(min-resolution:2dppx){.nx-site{background-size:368px auto}.nx-site .nx-chat{background-size:300px auto}}@media(max-width:680px){.nx-site{background-size:340px auto}}
+
+/* Crop the 14-pixel white strip from every repeated wallpaper row without resampling. */
+.nx-site{position:relative;isolation:isolate;background-image:none}
+.nx-wallpaper-layer{--nx-tile-width:460px;position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.nx-wallpaper-row{height:calc(var(--nx-tile-width) * 1294 / 736);background-image:var(--nx-whatsapp-wallpaper);background-size:var(--nx-tile-width) auto;background-position:left bottom;background-repeat:repeat-x}
+.nx-site .nx-chat{background-position:center bottom;background-repeat:repeat-x}
+@media(min-resolution:2dppx){.nx-wallpaper-layer{--nx-tile-width:368px}}
+@media(max-width:680px){.nx-wallpaper-layer{--nx-tile-width:340px}}
