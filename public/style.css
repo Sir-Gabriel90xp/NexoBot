@@ -147,3 +147,18 @@ body:has(.nx-site){background:#f8faf9;color:#102a24;color-scheme:light}
 @media(max-width:1000px){.nx-v3-hero .nx-iphone-stage{min-height:660px;--nx-tilt-x:7deg;--nx-tilt-y:-19deg;--nx-tilt-z:-10deg}}
 @media(max-width:680px){.nx-v3-hero .nx-iphone-stage{min-height:570px;perspective:1050px;--nx-tilt-x:5deg;--nx-tilt-y:-13deg;--nx-tilt-z:-7deg}.nx-iphone-stage .nx-chat-float-stack{inset-inline:-9%;transform:translateZ(25px) rotateY(8deg) rotateZ(2deg)}.nx-iphone-stage .nx-msg-out{--nx-msg-depth:10px}.nx-iphone-stage .nx-msg-audio{--nx-msg-depth:14px}.nx-iphone-stage .nx-float-msg{max-width:84%}.nx-iphone-stage::after{bottom:38px}}
 @media(prefers-reduced-motion:reduce){.nx-iphone-stage .nx-iphone,.nx-iphone-stage:hover .nx-iphone{transform:rotateX(5deg) rotateY(-16deg) rotateZ(-8deg)!important;transition:none}.nx-iphone-stage .nx-iphone-screen{transform:translateZ(5px)!important}.nx-iphone-stage .nx-chat-float-stack{transform:translateZ(28px) rotateY(9deg)!important}.nx-iphone-stage .nx-float-msg{transform:none!important}}
+
+/* Stable independent conversation layer: device stays dimensional, bubbles stay interactive. */
+.nx-v3-hero .nx-iphone-stage{--nx-device-width:clamp(238px,23vw,320px);grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto}
+.nx-iphone-stage .nx-iphone{grid-area:1/1;width:var(--nx-device-width)}
+.nx-iphone-stage:hover .nx-iphone{transform:translateY(-18px) rotateX(var(--nx-tilt-x)) rotateY(var(--nx-tilt-y)) rotateZ(var(--nx-tilt-z))}
+.nx-iphone-stage .nx-chat-float-stack{position:relative;inset:auto;grid-area:1/1;align-self:center;justify-self:center;width:calc(var(--nx-device-width) * 1.25);height:calc(var(--nx-device-width) * 1.37);margin-top:calc(var(--nx-device-width) * .12);z-index:8;transform:rotate(-5deg);transform-style:flat;pointer-events:none;gap:8px}
+.nx-iphone-stage .nx-device-caption{grid-area:2/1}
+.nx-iphone-stage .nx-float-msg{transform:none;backface-visibility:visible;animation:nx-message-loop 12s ease-in-out infinite both;animation-delay:calc(var(--order) * .58s + .2s);will-change:transform,opacity;pointer-events:auto;transition:transform .24s ease,box-shadow .24s ease;max-width:81%}
+.nx-iphone-stage .nx-msg-in:hover,.nx-iphone-stage .nx-msg-in:focus-visible{transform:translate(-6px,-5px) scale(1.045);z-index:10;opacity:1!important}
+.nx-iphone-stage .nx-msg-out:hover,.nx-iphone-stage .nx-msg-out:focus-visible{transform:translate(6px,-5px) scale(1.045);z-index:10;opacity:1!important}
+.nx-iphone-stage .nx-chat-float-stack:hover .nx-float-msg,.nx-iphone-stage .nx-chat-float-stack:focus-within .nx-float-msg{animation-play-state:paused}
+@keyframes nx-message-loop{0%{opacity:0;visibility:hidden;translate:0 10px}1%{visibility:visible}7%,77%{opacity:1;visibility:visible;translate:0 0}84%,100%{opacity:0;visibility:hidden;translate:0 -5px}}
+@media(max-width:1000px){.nx-v3-hero .nx-iphone-stage{--nx-device-width:270px}}
+@media(max-width:680px){.nx-v3-hero .nx-iphone-stage{--nx-device-width:min(248px,68vw)}.nx-iphone-stage .nx-chat-float-stack{width:calc(var(--nx-device-width) * 1.16);transform:rotate(-3deg);gap:5px}.nx-iphone-stage .nx-float-msg{max-width:88%}}
+@media(prefers-reduced-motion:reduce){.nx-iphone-stage .nx-chat-float-stack{transform:rotate(-3deg)!important}.nx-iphone-stage .nx-float-msg{animation:none!important;visibility:visible!important;opacity:1!important;translate:none!important;transform:none!important}}
