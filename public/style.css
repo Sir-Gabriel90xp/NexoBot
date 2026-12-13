@@ -71,3 +71,9 @@ body:has(.nx-site){background:#f8faf9;color:#102a24;color-scheme:light}
 .nx-site .nx-agent{background-image:linear-gradient(#e1f5e999,#e1f5e999),var(--nx-whatsapp-wallpaper);background-size:auto,373px 657px}
 .nx-site .nx-chat{background-color:#faf8f3;background-image:var(--nx-whatsapp-wallpaper);background-size:260px auto;background-repeat:repeat}
 .nx-site .nx-feature,.nx-site .nx-brand-card,.nx-site .nx-table,.nx-site .nx-faq details{background-color:#fff}
+
+/* Mascot silhouette: follow the original speech bubble, including antenna, tail and thumb. */
+.nx-agent-art .nexo-agent-mascot{width:clamp(220px,28vw,320px);aspect-ratio:1.12;overflow:visible;border-radius:0;background:none;box-shadow:none;filter:drop-shadow(0 12px 14px #12633f35)}
+.nx-agent-art .nexo-agent-mascot img{border-radius:0;object-fit:cover;clip-path:polygon(8% 93%,4% 96%,10% 80%,8% 74%,5% 64%,4% 54%,5% 44%,8% 34%,13% 25%,19% 18%,27% 13%,36% 10%,46% 9%,53% 10%,54% 6%,57% 4%,60% 4%,64% 6%,66% 10%,66% 14%,72% 17%,79% 23%,84% 30%,88% 39%,90% 45%,88% 49%,92% 47%,94% 43%,96% 44%,96% 47%,92% 53%,89% 56%,96% 51%,100% 52%,100% 55%,94% 58%,90% 57%,89% 61%,91% 64%,93% 69%,92% 77%,89% 82%,84% 86%,78% 88%,73% 92%,64% 96%,54% 99%,43% 99%,33% 97%,24% 93%,20% 90%,14% 92%)}
+.nx-agent-art .nx-agent-tag{bottom:22px;letter-spacing:.22em}
+@media(max-width:680px){.nx-agent-art .nexo-agent-mascot{width:min(240px,74vw)}}
