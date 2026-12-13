@@ -34,6 +34,14 @@ function notify(text, error = false) {
   toastTimer = setTimeout(() => { toast.hidden = true }, 5000)
 }
 
+
+function landingView(){
+ return `<div class="marketing"><header class="marketing-nav">${brand}<nav><a href="#features">Funciones</a><a href="#pricing">Planes</a></nav><div class="row">${button('Iniciar sesión','access:login','ghost')}${button('Crear cuenta','access:register','primary')}</div></header>
+ <main><section class="marketing-hero"><span class="badge">AUTOMATIZACIÓN PARA NEGOCIOS</span><h1>Convierte conversaciones<br>en <span>oportunidades.</span></h1><p>Conecta WhatsApp, configura respuestas inteligentes y organiza la atención de tu negocio desde NexoBot.</p><div class="row marketing-actions">${button('Comenzar ahora','access:register','primary')}<a class="button secondary" href="#features">Explorar plataforma</a></div><div class="product-preview"><div class="preview-side"><strong>NexoBot</strong><span>Resumen</span><span>WhatsApp</span><span>Respuestas</span><span>Simulador</span></div><div class="preview-main"><span class="badge">Vista ilustrativa</span><h2>Tu centro de automatización</h2><div class="grid"><article class="card metric"><span>Canal</span><strong>WhatsApp</strong></article><article class="card metric"><span>Motor</span><strong>Guiones + IA</strong></article><article class="card metric"><span>Control</span><strong>Tu negocio</strong></article></div><div class="bubble">Hola 👋 ¿En qué podemos ayudarte hoy?</div></div></div></section>
+ <section id="features" class="marketing-section"><h2>Todo lo esencial en un solo espacio.</h2><div class="grid">${[['◉','Conexión por QR','Vincula una cuenta de WhatsApp desde el panel.'],['≋','Respuestas configurables','Crea reglas y respuestas para preguntas frecuentes.'],['✧','Inteligencia artificial','Conecta un proveedor compatible con tu propia clave.'],['▷','Simulador','Prueba tus respuestas antes de activar el bot.'],['▦','Administración','Gestiona el acceso de los negocios registrados.'],['↗','Control de actividad','Consulta las respuestas enviadas desde tu panel.']].map(([i,t,d])=>`<article class="card stack"><span class="icon">${i}</span><h3>${t}</h3><p class="muted">${d}</p></article>`).join('')}</div></section>
+ <section id="pricing" class="marketing-section"><h2>Planes para cada etapa.</h2><p class="muted">Propuesta comercial. Los precios y disponibilidad definitivos se confirmarán antes del lanzamiento.</p><div class="grid pricing-grid"><article class="card stack"><span class="badge">Inicial</span><h2>Gratis</h2><p>Plan previsto para respuestas por reglas.</p><p class="muted">Disponible tras implementar el acceso gratuito.</p>${button('Crear cuenta','access:register')}</article><article class="card stack pricing-featured"><span class="badge">Pro</span><h2>Por confirmar</h2><p>Respuestas con IA y configuración avanzada.</p>${button('Solicitar acceso','access:register','primary')}</article><article class="card stack"><span class="badge">Business</span><h2>A medida</h2><p>Funciones de voz, telefonía y atención avanzada previstas.</p>${button('Solicitar información','access:register')}</article></div></section><footer class="marketing-section muted">NexoBot · Automatización comercial. La vinculación no oficial de WhatsApp puede estar sujeta a restricciones.</footer></main></div>`
+}
+
 function authView() {
   const register = state.auth === 'register'
   return `<div class="welcome">
@@ -46,7 +54,7 @@ function authView() {
         <div class="orb-chip chip-chat">◈</div><div class="orb-chip chip-ai">✧</div>
       </div>
     </section>
-    <main class="auth-area"><div class="auth-card">
+    <main class="auth-area"><div class="auth-card">${button("← Volver al inicio","landing","ghost")}
       <div class="switcher">${button('Iniciar sesión', 'login', register ? 'ghost' : 'selected')}${button('Crear cuenta', 'register', register ? 'selected' : 'ghost')}</div>
       <div><h2>${register ? 'Crea tu espacio de trabajo' : 'Entra a tu espacio'}</h2><p class="muted">${register ? (state.managed ? 'Confirma tu correo y coordina la activación del servicio.' : 'Te activaremos el servicio después de confirmar el pago.') : 'Configura las respuestas y administra tu conexión.'}</p></div>
       ${state.feedback ? `<p class="notice" role="status">${esc(state.feedback)}</p>` : ''}
@@ -197,7 +205,7 @@ function clientsView() {
 }
 
 function render() {
-  if (!state.user) { app.innerHTML = authView(); return }
+  if (!state.user) { app.innerHTML = state.showAuth ? authView() : landingView(); return }
   const pages = { home, whatsapp: whatsappView, settings: settingsView, test: testView, clients: clientsView }
   app.innerHTML = shell(state.user.access === 'active' ? pages[state.page]() : pending())
   updateWhatsApp()
@@ -235,6 +243,8 @@ app.addEventListener('click', async event => {
   const [action, value, arg] = target.dataset.action.split(':')
   target.disabled = true
   try {
+    if (action === 'access') { state.showAuth = true; state.auth = value; render() }
+    if (action === 'landing') { state.showAuth = false; render() }
     if (action === 'login' || action === 'register') { state.auth = action; state.feedback = ''; render() }
     if (action === 'go') await navigate(value)
     if (action === 'refresh') await loadSession()
@@ -243,6 +253,7 @@ app.addEventListener('click', async event => {
       ++view
       await api('logout', {})
       state.auth = 'login'
+      state.showAuth = false
       dirty = false
       await loadSession()
     }
