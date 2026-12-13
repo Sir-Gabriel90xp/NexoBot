@@ -258,11 +258,11 @@ function initImpact(root, reduce){
  const get=id=>section.querySelector('#'+id);
  const pause=get('nx-impact-pause'),next=get('nx-impact-next'),progress=get('nx-impact-progress-fill');
  let index=0,timer=null,observer=null,visible=false,paused=reduce,started=false;
- const frames=new Map();
+ const frames=new Map();const values=new Map();
  const setNumber=(id,target,suffix='',decimals=0)=>{
-  const el=get(id);cancelAnimationFrame(frames.get(id));const from=parseFloat(el.textContent)||0;
+  const el=get(id);cancelAnimationFrame(frames.get(id));const from=values.get(id)??(parseFloat(el.textContent)||0);
   const start=performance.now(),duration=reduce?0:850;
-  const tick=now=>{if(!el.isConnected)return;const t=duration?Math.min(1,(now-start)/duration):1;const v=from+(target-from)*(1-Math.pow(1-t,3));el.textContent=Number(v.toFixed(decimals)).toLocaleString('es-DO',{maximumFractionDigits:decimals})+suffix;if(t<1)frames.set(id,requestAnimationFrame(tick));};
+  const tick=now=>{if(!el.isConnected)return;const t=duration?Math.min(1,(now-start)/duration):1;const v=from+(target-from)*(1-Math.pow(1-t,3));values.set(id,v);el.textContent=Number(v.toFixed(decimals)).toLocaleString('es-DO',{maximumFractionDigits:decimals})+suffix;if(t<1)frames.set(id,requestAnimationFrame(tick));};
   if(duration)frames.set(id,requestAnimationFrame(tick));else tick(start);
  };
  const show=()=>{const s=scenes[index];const count=s.v*s.p/100,hours=count*s.m/60;get('nx-impact-name').textContent=s.name;get('nx-impact-step').textContent='0'+(index+1)+' / 04';setNumber('nx-volume-out',s.v);setNumber('nx-minutes-out',s.m);setNumber('nx-percent-out',s.p,'%');setNumber('nx-messages',count);setNumber('nx-hours',hours,'',1);setNumber('nx-month',hours*30,'',1);get('nx-impact-bar').style.width=s.p+'%';};
