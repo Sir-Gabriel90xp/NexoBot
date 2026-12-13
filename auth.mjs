@@ -19,6 +19,13 @@ export function managedAuth(env) {
       email, password,
       options: { data: { name }, ...(env.APP_URL ? { emailRedirectTo: env.APP_URL } : {}) },
     }),
+    requestReset: email => client().auth.resetPasswordForEmail(email, {redirectTo: env.APP_URL}),
+    completeReset: async (accessToken, password) => {
+      const instance = client()
+      const {data,error}=await instance.auth.getUser(accessToken)
+      if(error || !data.user) return {error: error || new Error('Invalid token')}
+      return await fetch(url.origin+'/auth/v1/user',{method:'PUT',headers:{apikey:key,Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({password}),signal:AbortSignal.timeout(12000)}).then(async response=>({error:response.ok?null:new Error('Reset failed')}))
+    },
     login: (email, password) => client().auth.signInWithPassword({ email, password }),
   }
 }
