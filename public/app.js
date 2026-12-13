@@ -232,9 +232,27 @@ function clientsView() {
 
 let nxObserver;
 let nxFrame=new WeakMap();
+let nxWallpaperObserver;
+function mountWallpaper(root){
+ nxWallpaperObserver?.disconnect();
+ const layer=document.createElement('div');
+ layer.className='nx-wallpaper-layer';
+ layer.setAttribute('aria-hidden','true');
+ root.prepend(layer);
+ const sync=()=>{
+  const width=parseFloat(getComputedStyle(layer).getPropertyValue('--nx-tile-width'))||460;
+  const tileHeight=width*1294/736;
+  const count=Math.ceil(root.getBoundingClientRect().height/tileHeight)+1;
+  while(layer.children.length<count){const row=document.createElement('div');row.className='nx-wallpaper-row';layer.appendChild(row);}
+  while(layer.children.length>count)layer.lastElementChild.remove();
+ };
+ sync();
+ if('ResizeObserver' in window){nxWallpaperObserver=new ResizeObserver(sync);nxWallpaperObserver.observe(root);}
+}
 function initMarketing(){
  nxObserver?.disconnect();
  const root=app.querySelector('.nx-site'); if(!root)return;
+ mountWallpaper(root);
  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
  const animate=(node,target)=>{if(!node)return;cancelAnimationFrame(nxFrame.get(node));const from=Number(node.textContent)||0;const start=performance.now();const tick=now=>{if(!node.isConnected)return;const p=reduce?1:Math.min(1,(now-start)/850);const value=from+(target-from)*(1-Math.pow(1-p,3));node.textContent=String(Math.round(value*10)/10);if(p<1)nxFrame.set(node,requestAnimationFrame(tick));};nxFrame.set(node,requestAnimationFrame(tick));};
  const update=()=>{const v=Number(root.querySelector('#nx-volume').value),m=Number(root.querySelector('#nx-minutes').value),p=Number(root.querySelector('#nx-percent').value);root.querySelector('#nx-volume-out').value=v;root.querySelector('#nx-minutes-out').value=m;root.querySelector('#nx-percent-out').value=p+'%';animate(root.querySelector('#nx-messages'),v*p/100);animate(root.querySelector('#nx-hours'),v*p/100*m/60);animate(root.querySelector('#nx-month'),v*p/100*m/60*30);};
@@ -248,6 +266,7 @@ function initMarketing(){
 
 function render() {
   nxObserver?.disconnect();
+  nxWallpaperObserver?.disconnect();
   if (!state.user) { app.innerHTML = state.showAuth ? authView() : landingView(); initMarketing(); return }
   const pages = { home, whatsapp: whatsappView, settings: settingsView, test: testView, analytics: analyticsView, clients: clientsView }
   app.innerHTML = shell(state.user.access === 'active' ? pages[state.page]() : pending())
