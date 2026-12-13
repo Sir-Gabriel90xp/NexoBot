@@ -38,8 +38,8 @@ function authView() {
   const register = state.auth === 'register'
   return `<div class="welcome">
     <section class="intro">${brand}
-      <div class="intro-copy"><h1>Tu negocio.<br><span>Siempre en línea.</span></h1>
-      <p>Automatiza la atención por WhatsApp con tus propios guiones o conecta un modelo de IA.</p></div>
+      <div class="intro-copy"><div class="badge" style="margin-bottom:18px">NEXOBOT STUDIO · AUTOMATIZACIÓN</div><h1>Conversaciones que<br><span>hacen crecer tu negocio.</span></h1>
+      <p>Automatiza tu atención por WhatsApp, conecta inteligencia artificial y administra tus respuestas desde un solo espacio.</p></div>
       <div class="orb-stage" aria-hidden="true">
         <div class="orbit orbit-a"></div><div class="orbit orbit-b"></div>
         <div class="orb"><div class="orb-sigil"></div></div>
@@ -86,7 +86,7 @@ function pending() {
 
 function home() {
   const { config, wa } = state
-  return `<section class="hero"><div><h1>Resumen del bot</h1><p>Conecta tu número y controla cómo responde tu negocio.</p></div>${waBadge(wa.status)}</section>
+  return `<section class="hero"><div><span class="small" style="letter-spacing:.1em;text-transform:uppercase;color:#c7d2fe">Tu centro de automatización</span><h1>Resumen del bot</h1><p>Conecta tu número y controla cómo responde tu negocio.</p></div>${waBadge(wa.status)}</section>
     <div class="grid">
       <article class="card metric"><span class="icon">◉</span><span class="muted">WhatsApp</span><strong id="home-status">${statusLabels[wa.status]}</strong></article>
       <article class="card metric"><span class="icon">≋</span><span class="muted">Modo de respuesta</span><strong>${config.settings.mode === 'ai' ? 'Inteligencia artificial' : 'Reglas configuradas'}</strong></article>
